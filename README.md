@@ -23,3 +23,5 @@ The project is a native application built with Rust and egui/eframe.
 
 The app is not affiliated or endorsed by Nicalis, Inc. The icon of app belongs
 to Nicalis, Inc. and Daisuke Amaya/Studio Pixel.
+
+[github-releases]: https://github.com/jozsefsallai/csplus-mod-manager/releases
