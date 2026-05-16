@@ -1,6 +1,8 @@
 use eframe::egui;
 use eframe::egui::Widget;
 
+use crate::ui::{theme::SUCCESS, TEXT_DIM};
+
 use super::theme::{ACCENT, ACCENT_DIM, BG_PANEL, DESTRUCTIVE, TEXT_MAIN};
 
 pub fn primary_button(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
@@ -43,18 +45,17 @@ pub fn paint_status_dot(ui: &mut egui::Ui, enabled: bool) {
     let size = egui::vec2(12.0, 12.0);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let c = rect.center();
-    let base = if enabled {
-        egui::Color32::from_rgb(130, 226, 156)
-    } else {
-        egui::Color32::from_rgb(108, 116, 130)
-    };
+    let base = if enabled { SUCCESS } else { TEXT_DIM };
     let painter = ui.painter_at(rect);
     let dot = egui::Rect::from_center_size(c, egui::vec2(8.0, 8.0));
     painter.rect_filled(dot, egui::CornerRadius::ZERO, base);
     painter.rect_stroke(
         dot,
         egui::CornerRadius::ZERO,
-        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 120)),
+        egui::Stroke::new(
+            1.0,
+            egui::Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), 120),
+        ),
         egui::StrokeKind::Middle,
     );
 }

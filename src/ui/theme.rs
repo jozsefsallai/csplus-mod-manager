@@ -10,6 +10,7 @@ pub const ACCENT: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB5, 0x00);
 pub const ACCENT_DIM: egui::Color32 = egui::Color32::from_rgb(0x60, 0x50, 0x20);
 
 pub const DESTRUCTIVE: egui::Color32 = egui::Color32::from_rgb(0xEA, 0x19, 0x3E);
+pub const SUCCESS: egui::Color32 = egui::Color32::from_rgb(0x75, 0xEB, 0x6C);
 
 pub fn apply_ui_theme(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
