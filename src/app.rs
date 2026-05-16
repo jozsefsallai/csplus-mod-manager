@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -9,19 +10,65 @@ use crate::ui::{
     ACCENT_DIM, BG_PANEL, TEXT_DIM, TEXT_MAIN,
 };
 
+const APP_ICON_BYTES: &[u8] = include_bytes!("../assets/csplus-mod-manager-icon.png");
+
+#[derive(Clone)]
+struct AppIconData {
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+}
+
 pub fn run() -> eframe::Result<()> {
+    let app_icon_data = load_app_icon_data();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([820.0, 560.0])
+        .with_min_inner_size([820.0, 520.0])
+        .with_title("Cave Story+ Mod Manager");
+    if let Some(icon) = app_icon_data.as_ref().map(build_window_icon) {
+        viewport = viewport.with_icon(icon);
+    }
+
     let native_options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([820.0, 560.0])
-            .with_min_inner_size([820.0, 520.0])
-            .with_title("Cave Story+ Mod Manager"),
+        viewport,
         ..Default::default()
     };
 
     eframe::run_native(
         "Cave Story+ Mod Manager",
         native_options,
-        Box::new(|cc| Ok(Box::new(AppState::new(cc)))),
+        Box::new(move |cc| Ok(Box::new(AppState::new(cc, app_icon_data.clone())))),
+    )
+}
+
+fn load_app_icon_data() -> Option<AppIconData> {
+    let image = image::load_from_memory(APP_ICON_BYTES).ok()?;
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(AppIconData {
+        rgba: rgba.into_raw(),
+        width,
+        height,
+    })
+}
+
+fn build_window_icon(icon_data: &AppIconData) -> Arc<egui::IconData> {
+    Arc::new(egui::IconData {
+        rgba: icon_data.rgba.clone(),
+        width: icon_data.width,
+        height: icon_data.height,
+    })
+}
+
+fn load_header_icon_texture(ctx: &egui::Context, icon_data: &AppIconData) -> egui::TextureHandle {
+    let color_image = egui::ColorImage::from_rgba_unmultiplied(
+        [icon_data.width as usize, icon_data.height as usize],
+        &icon_data.rgba,
+    );
+    ctx.load_texture(
+        "csplus_mod_manager_header_icon",
+        color_image,
+        egui::TextureOptions::NEAREST,
     )
 }
 
@@ -36,11 +83,15 @@ pub struct AppState {
     load_error: Option<String>,
     pending_remove: Option<usize>,
     toast: Option<Toast>,
+    header_icon: Option<egui::TextureHandle>,
 }
 
 impl AppState {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, app_icon_data: Option<AppIconData>) -> Self {
         crate::ui::apply_ui_theme(&cc.egui_ctx);
+        let header_icon = app_icon_data
+            .as_ref()
+            .map(|icon_data| load_header_icon_texture(&cc.egui_ctx, icon_data));
 
         match ModManager::resolve_paths() {
             None => Self {
@@ -48,6 +99,7 @@ impl AppState {
                 load_error: Some("Could not resolve your Documents folder.".to_string()),
                 pending_remove: None,
                 toast: None,
+                header_icon: header_icon.clone(),
             },
             Some((mods_dir, mods_txt)) => match ModManager::load(mods_dir, mods_txt) {
                 Ok(m) => Self {
@@ -55,12 +107,14 @@ impl AppState {
                     load_error: None,
                     pending_remove: None,
                     toast: None,
+                    header_icon: header_icon.clone(),
                 },
                 Err(e) => Self {
                     manager: None,
                     load_error: Some(format!("{e:#}")),
                     pending_remove: None,
                     toast: None,
+                    header_icon,
                 },
             },
         }
@@ -75,6 +129,7 @@ const TOAST_DURATION_ERROR: Duration = Duration::from_secs(6);
 impl eframe::App for AppState {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let panel_margin = egui::Margin::symmetric(PANEL_H_INSET, 20);
+        let header_icon = self.header_icon.clone();
 
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(ctx.style().as_ref()).inner_margin(panel_margin))
@@ -102,6 +157,10 @@ impl eframe::App for AppState {
                     .inner_margin(egui::Margin::symmetric(12, 10))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
+                            if let Some(icon) = &header_icon {
+                                ui.add(egui::Image::new((icon.id(), egui::vec2(32.0, 32.0))));
+                                ui.add_space(3.0);
+                            }
                             ui.label(
                                 egui::RichText::new("CAVE STORY+ MOD MANAGER")
                                     .heading()

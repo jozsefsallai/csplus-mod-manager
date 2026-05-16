@@ -863,6 +863,7 @@ dependencies = [
  "anyhow",
  "dirs",
  "eframe",
+ "image",
  "open",
  "rfd",
  "zip",

@@ -8,6 +8,7 @@ description = "Mod manager for Cave Story+ (Mods folder + mods.txt)"
 anyhow = "1"
 dirs = "6"
 eframe = "0.31"
+image = { version = "0.25", default-features = false, features = ["png"] }
 open = "5"
 rfd = "0.15"
 zip = "2"

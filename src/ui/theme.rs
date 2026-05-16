@@ -6,8 +6,8 @@ pub const BG_CARD: egui::Color32 = egui::Color32::from_rgb(0x21, 0x26, 0x39);
 pub const TEXT_MAIN: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xFF, 0xFF);
 pub const TEXT_DIM: egui::Color32 = egui::Color32::from_rgb(0x9E, 0xA4, 0xB0);
 
-pub const ACCENT: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xB5, 0x00);
-pub const ACCENT_DIM: egui::Color32 = egui::Color32::from_rgb(0x60, 0x50, 0x20);
+pub const ACCENT: egui::Color32 = egui::Color32::from_rgb(0xFF, 0xFF, 0xFF);
+pub const ACCENT_DIM: egui::Color32 = egui::Color32::from_rgb(0x9E, 0xA4, 0xB0);
 
 pub const DESTRUCTIVE: egui::Color32 = egui::Color32::from_rgb(0xEA, 0x19, 0x3E);
 pub const SUCCESS: egui::Color32 = egui::Color32::from_rgb(0x75, 0xEB, 0x6C);
