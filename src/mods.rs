@@ -9,7 +9,23 @@ use zip::read::ZipArchive;
 pub struct ModEntry {
     pub name: String,
     pub enabled: bool,
+    pub categories: Vec<&'static str>,
 }
+
+const MOD_CATEGORY_GROUPS: &[(&[&str], &str)] = &[
+    (&["arm", "bullet", "caret"], "Weapons & Bullets"),
+    (&["boss"], "Bosses"),
+    (&["expansion"], "Challenges"),
+    (&["face", "graphic"], "Graphics"),
+    (&["language"], "Translations"),
+    (&["music"], "Soundtracks"),
+    (&["mychar"], "Playable Character"),
+    (&["npc"], "NPCs"),
+    (&["season"], "Seasons"),
+    (&["shader"], "Shaders"),
+    (&["sound"], "SFX"),
+    (&["stage"], "Stages"),
+];
 
 pub fn entry_mod_path(mods_dir: &Path, entry_name: &str) -> PathBuf {
     let p = Path::new(entry_name);
@@ -83,7 +99,11 @@ impl ModManager {
         for (name, enabled) in from_txt {
             let p = entry_mod_path(&self.mods_dir, &name);
             if p.is_dir() {
-                merged.push(ModEntry { name, enabled });
+                merged.push(ModEntry {
+                    name,
+                    enabled,
+                    categories: Vec::new(),
+                });
             } else {
                 dropped_from_txt.push(name);
             }
@@ -104,7 +124,13 @@ impl ModManager {
             merged.push(ModEntry {
                 name,
                 enabled: false,
+                categories: Vec::new(),
             });
+        }
+
+        for entry in &mut merged {
+            let mod_path = entry_mod_path(&self.mods_dir, &entry.name);
+            entry.categories = detect_categories(&mod_path);
         }
 
         self.entries = merged;
@@ -215,6 +241,7 @@ impl ModManager {
         self.entries.push(ModEntry {
             name,
             enabled: true,
+            categories: Vec::new(),
         });
         self.save()?;
         self.refresh()?;
@@ -245,11 +272,49 @@ impl ModManager {
         self.entries.push(ModEntry {
             name: target_name,
             enabled: true,
+            categories: Vec::new(),
         });
         self.save()?;
         self.refresh()?;
         Ok(())
     }
+}
+
+fn detect_categories(mod_folder: &Path) -> Vec<&'static str> {
+    if !mod_folder.is_dir() {
+        return Vec::new();
+    }
+
+    let Ok(read_dir) = fs::read_dir(mod_folder) else {
+        return Vec::new();
+    };
+
+    let mut folder_names: HashSet<String> = HashSet::new();
+    for ent in read_dir.flatten() {
+        let path = ent.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let normalized = ent.file_name().to_string_lossy().to_ascii_lowercase();
+        folder_names.insert(normalized);
+    }
+
+    let mut categories = Vec::new();
+    for (aliases, label) in MOD_CATEGORY_GROUPS {
+        if aliases.iter().any(|alias| folder_names.contains(*alias)) {
+            categories.push(*label);
+        }
+    }
+
+    categories
+}
+
+fn is_reserved_mod_content_folder(folder_name_lower: &str) -> bool {
+    MOD_CATEGORY_GROUPS.iter().any(|(aliases, _)| {
+        aliases
+            .iter()
+            .any(|alias| alias.eq_ignore_ascii_case(folder_name_lower))
+    })
 }
 
 fn parse_mods_txt(content: &str) -> (Vec<(String, bool)>, Vec<String>) {
@@ -333,6 +398,7 @@ fn analyze_zip_root<R: Read + Seek>(
     zip_path: &Path,
 ) -> Result<(String, bool)> {
     let mut first_components: Vec<String> = Vec::new();
+    let mut has_top_level_file = false;
 
     for i in 0..archive.len() {
         let file = archive.by_index(i)?;
@@ -353,6 +419,10 @@ fn analyze_zip_root<R: Read + Seek>(
             continue;
         }
 
+        if comps.len() == 1 && !file.is_dir() {
+            has_top_level_file = true;
+        }
+
         first_components.push(comps[0].clone());
     }
 
@@ -364,7 +434,8 @@ fn analyze_zip_root<R: Read + Seek>(
 
     if unique.len() == 1 {
         let root = first_components[0].clone();
-        if !root.is_empty() {
+        let root_lc = root.to_ascii_lowercase();
+        if !root.is_empty() && !has_top_level_file && !is_reserved_mod_content_folder(&root_lc) {
             return Ok((root, true));
         }
     }
@@ -422,6 +493,8 @@ fn extract_zip_archive<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Cursor, Write};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn parse_mods_txt_basic() {
@@ -455,5 +528,111 @@ mod tests {
             entry_mod_path(mods, r"D:\Other\Bar"),
             PathBuf::from(r"D:\Other\Bar")
         );
+    }
+
+    fn unique_temp_dir(prefix: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock before UNIX_EPOCH")
+            .as_nanos();
+        p.push(format!(
+            "csplus_mod_manager_{prefix}_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        fs::create_dir_all(&p).expect("failed to create temp directory");
+        p
+    }
+
+    #[test]
+    fn detect_categories_is_case_insensitive_and_deduplicates() {
+        let root = unique_temp_dir("detect_categories");
+        let mod_dir = root.join("ExampleMod");
+        fs::create_dir_all(&mod_dir).expect("failed to create mod directory");
+        fs::create_dir_all(mod_dir.join("Arm")).expect("failed to create Arm");
+        fs::create_dir_all(mod_dir.join("BULLET")).expect("failed to create BULLET");
+        fs::create_dir_all(mod_dir.join("graphic")).expect("failed to create graphic");
+        fs::create_dir_all(mod_dir.join("npc")).expect("failed to create npc");
+        fs::create_dir_all(mod_dir.join("misc")).expect("failed to create misc");
+        fs::write(mod_dir.join("sound.txt"), "not a directory").expect("failed to create file");
+
+        let categories = detect_categories(&mod_dir);
+        assert_eq!(categories, vec!["Weapons & Bullets", "Graphics", "NPCs"]);
+
+        let empty_mod_dir = root.join("EmptyMod");
+        fs::create_dir_all(&empty_mod_dir).expect("failed to create empty mod directory");
+        assert!(detect_categories(&empty_mod_dir).is_empty());
+
+        fs::remove_dir_all(&root).expect("failed to remove temp directory");
+    }
+
+    fn make_zip(entries: &[(&str, bool)]) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+
+        for (path, is_dir) in entries {
+            if *is_dir {
+                writer
+                    .add_directory(*path, zip::write::SimpleFileOptions::default())
+                    .expect("failed to add directory to zip");
+            } else {
+                writer
+                    .start_file(*path, zip::write::SimpleFileOptions::default())
+                    .expect("failed to start zip file");
+                writer
+                    .write_all(b"test")
+                    .expect("failed to write zip file content");
+            }
+        }
+
+        writer.finish().expect("failed to finish zip").into_inner()
+    }
+
+    #[test]
+    fn analyze_zip_root_uses_wrapped_root_folder() {
+        let bytes = make_zip(&[("Example Mod/data.txt", false)]);
+        let mut archive = ZipArchive::new(Cursor::new(bytes)).expect("failed to read zip");
+
+        let (name, strip) =
+            analyze_zip_root(&mut archive, Path::new("example.zip")).expect("analyze failed");
+
+        assert_eq!(name, "Example Mod");
+        assert!(strip);
+    }
+
+    #[test]
+    fn analyze_zip_root_uses_zip_stem_for_flat_layout() {
+        let bytes = make_zip(&[("Arm/data.txt", false), ("Npc/data.txt", false)]);
+        let mut archive = ZipArchive::new(Cursor::new(bytes)).expect("failed to read zip");
+
+        let (name, strip) =
+            analyze_zip_root(&mut archive, Path::new("example.zip")).expect("analyze failed");
+
+        assert_eq!(name, "example");
+        assert!(!strip);
+    }
+
+    #[test]
+    fn analyze_zip_root_treats_reserved_single_folder_as_flat() {
+        let bytes = make_zip(&[("Season/season.tbl", false)]);
+        let mut archive = ZipArchive::new(Cursor::new(bytes)).expect("failed to read zip");
+
+        let (name, strip) =
+            analyze_zip_root(&mut archive, Path::new("example.zip")).expect("analyze failed");
+
+        assert_eq!(name, "example");
+        assert!(!strip);
+    }
+
+    #[test]
+    fn analyze_zip_root_treats_top_level_file_as_flat() {
+        let bytes = make_zip(&[("readme.txt", false)]);
+        let mut archive = ZipArchive::new(Cursor::new(bytes)).expect("failed to read zip");
+
+        let (name, strip) =
+            analyze_zip_root(&mut archive, Path::new("example.zip")).expect("analyze failed");
+
+        assert_eq!(name, "example");
+        assert!(!strip);
     }
 }

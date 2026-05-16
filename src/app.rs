@@ -208,12 +208,18 @@ impl eframe::App for AppState {
                                             )
                                             .truncate(),
                                         );
-                                        let hint =
-                                            if entry.enabled { "Enabled" } else { "Disabled" };
-                                        ui.label(
-                                            egui::RichText::new(hint)
-                                                .small()
-                                                .color(ui.visuals().weak_text_color()),
+                                        let categories_text = if entry.categories.is_empty() {
+                                            "Unknown".to_string()
+                                        } else {
+                                            entry.categories.join(", ")
+                                        };
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(categories_text)
+                                                    .small()
+                                                    .color(ui.visuals().weak_text_color()),
+                                            )
+                                            .truncate(),
                                         );
                                     });
 
