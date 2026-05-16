@@ -1,0 +1,13 @@
+[package]
+name = "csplus-mod-manager"
+version = "0.1.0"
+edition = "2021"
+description = "Mod manager for Cave Story+ (Mods folder + mods.txt)"
+
+[dependencies]
+anyhow = "1"
+dirs = "6"
+eframe = "0.31"
+open = "5"
+rfd = "0.15"
+zip = "2"

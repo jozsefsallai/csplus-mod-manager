@@ -1,0 +1,22 @@
+on:
+    release:
+        types: [created]
+
+jobs:
+    release:
+        name: release (${{ matrix.os }})
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-latest, windows-latest, macos-latest]
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@master
+            - name: Compile and release
+              uses: taiki-e/upload-rust-binary-action@v1
+              with:
+                  bin: csplus-mod-manager
+                  token: ${{ secrets.RELEASE_TOKEN }}
+                  checksum: sha256
+                  include: LICENSE,README.md
+                  archive: $bin-$tag-$target
