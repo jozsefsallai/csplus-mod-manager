@@ -13,6 +13,7 @@ pub const DESTRUCTIVE: egui::Color32 = egui::Color32::from_rgb(0xEA, 0x19, 0x3E)
 
 pub fn apply_ui_theme(ctx: &egui::Context) {
     let mut style = (*ctx.style()).clone();
+    style.interaction.selectable_labels = false;
     style.spacing.item_spacing = egui::vec2(10.0, 10.0);
     style.spacing.button_padding = egui::vec2(14.0, 8.0);
     style.spacing.menu_margin = egui::Margin::same(8);
