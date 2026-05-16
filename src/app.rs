@@ -170,7 +170,7 @@ impl eframe::App for AppState {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.label(egui::RichText::new("v0.1.0").small().color(TEXT_DIM));
+                                    ui.label(egui::RichText::new("v0.1.1").small().color(TEXT_DIM));
                                 },
                             );
                         });
