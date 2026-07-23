@@ -96,7 +96,7 @@ impl AppState {
         match ModManager::resolve_paths() {
             None => Self {
                 manager: None,
-                load_error: Some("Could not resolve your Documents folder.".to_string()),
+                load_error: Some(ModManager::path_resolve_error()),
                 pending_remove: None,
                 toast: None,
                 header_icon: header_icon.clone(),
@@ -261,22 +261,35 @@ impl eframe::App for AppState {
 
                                     ui.vertical(|ui| {
                                         ui.spacing_mut().item_spacing.y = 2.0;
+                                        let has_unknown_features = entry.categories.is_empty();
+                                        let name_color = if has_unknown_features {
+                                            ui.visuals().error_fg_color
+                                        } else {
+                                            ui.visuals().text_color()
+                                        };
                                         ui.add(
                                             egui::Label::new(
-                                                egui::RichText::new(&entry.name).size(15.0),
+                                                egui::RichText::new(&entry.name)
+                                                    .size(15.0)
+                                                    .color(name_color),
                                             )
                                             .truncate(),
                                         );
-                                        let categories_text = if entry.categories.is_empty() {
+                                        let categories_text = if has_unknown_features {
                                             "Unknown".to_string()
                                         } else {
                                             entry.categories.join(", ")
+                                        };
+                                        let categories_color = if has_unknown_features {
+                                            ui.visuals().error_fg_color
+                                        } else {
+                                            ui.visuals().weak_text_color()
                                         };
                                         ui.add(
                                             egui::Label::new(
                                                 egui::RichText::new(categories_text)
                                                     .small()
-                                                    .color(ui.visuals().weak_text_color()),
+                                                    .color(categories_color),
                                             )
                                             .truncate(),
                                         );

@@ -5,6 +5,13 @@ use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use zip::read::ZipArchive;
 
+#[cfg(not(windows))]
+const CAVE_STORY_PLUS_STEAM_APP_ID: &str = "200900";
+
+fn mods_dir_from_documents(docs: &Path) -> PathBuf {
+    docs.join("My Games").join("Cave Story+").join("Mods")
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModEntry {
     pub name: String,
@@ -63,10 +70,20 @@ pub struct ModManager {
 
 impl ModManager {
     pub fn resolve_paths() -> Option<(PathBuf, PathBuf)> {
-        let docs = dirs::document_dir()?;
-        let mods_dir = docs.join("My Games").join("Cave Story+").join("Mods");
+        let mods_dir = resolve_mods_dir()?;
         let mods_txt = mods_dir.join("mods.txt");
         Some((mods_dir, mods_txt))
+    }
+
+    pub fn path_resolve_error() -> String {
+        #[cfg(windows)]
+        {
+            "Could not resolve your Documents folder.".to_string()
+        }
+        #[cfg(not(windows))]
+        {
+            "Could not find the Cave Story+ Proton prefix. Launch the game once via Steam, then try again.".to_string()
+        }
     }
 
     pub fn load(mods_dir: PathBuf, mods_txt: PathBuf) -> Result<Self> {
@@ -278,6 +295,155 @@ impl ModManager {
         self.refresh()?;
         Ok(())
     }
+}
+
+fn resolve_mods_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let docs = dirs::document_dir()?;
+        Some(mods_dir_from_documents(&docs))
+    }
+
+    #[cfg(not(windows))]
+    {
+        resolve_proton_mods_dir()
+    }
+}
+
+#[cfg(not(windows))]
+fn resolve_proton_mods_dir() -> Option<PathBuf> {
+    let mut candidates = Vec::new();
+    for library in steam_library_folders() {
+        let prefix = library
+            .join("steamapps")
+            .join("compatdata")
+            .join(CAVE_STORY_PLUS_STEAM_APP_ID)
+            .join("pfx");
+        if !prefix.is_dir() {
+            continue;
+        }
+        if let Some(mods_dir) = mods_dir_in_proton_prefix(&prefix) {
+            candidates.push(mods_dir);
+        }
+    }
+
+    // Prefer a prefix that already has mods installed / configured.
+    candidates
+        .into_iter()
+        .max_by_key(|p| u8::from(p.join("mods.txt").is_file()) * 2 + u8::from(p.is_dir()))
+}
+
+#[cfg(not(windows))]
+fn mods_dir_in_proton_prefix(prefix: &Path) -> Option<PathBuf> {
+    let users_dir = prefix.join("drive_c").join("users");
+    if !users_dir.is_dir() {
+        return None;
+    }
+
+    let steamuser = users_dir.join("steamuser");
+    if steamuser.is_dir() {
+        return Some(mods_dir_from_documents(&steamuser.join("Documents")));
+    }
+
+    // Fallback for atypical prefixes: first non-system user profile.
+    let mut entries: Vec<_> = fs::read_dir(&users_dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_dir())
+        .collect();
+    entries.sort_by_key(|e| e.file_name());
+
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.eq_ignore_ascii_case("Public") || name.eq_ignore_ascii_case("Default") {
+            continue;
+        }
+        let docs = entry.path().join("Documents");
+        if docs.is_dir() {
+            return Some(mods_dir_from_documents(&docs));
+        }
+    }
+
+    None
+}
+
+#[cfg(not(windows))]
+fn steam_library_folders() -> Vec<PathBuf> {
+    let mut libraries = Vec::new();
+    for root in steam_roots() {
+        push_unique_dir(&mut libraries, root.clone());
+        let vdf = root.join("steamapps").join("libraryfolders.vdf");
+        if let Ok(text) = fs::read_to_string(vdf) {
+            for path in parse_libraryfolders_vdf_paths(&text) {
+                push_unique_dir(&mut libraries, path);
+            }
+        }
+    }
+    libraries
+}
+
+#[cfg(not(windows))]
+fn steam_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let Some(home) = dirs::home_dir() else {
+        return roots;
+    };
+
+    #[cfg(target_os = "linux")]
+    {
+        for rel in [
+            ".steam/steam",
+            ".steam/root",
+            ".local/share/Steam",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            "snap/steam/common/.local/share/Steam",
+        ] {
+            push_unique_dir(&mut roots, home.join(rel));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        push_unique_dir(&mut roots, home.join("Library/Application Support/Steam"));
+    }
+
+    roots
+}
+
+#[cfg(not(windows))]
+fn push_unique_dir(out: &mut Vec<PathBuf>, path: PathBuf) {
+    if !path.is_dir() {
+        return;
+    }
+    let canonical = fs::canonicalize(&path).unwrap_or(path);
+    if !out.iter().any(|p| p == &canonical) {
+        out.push(canonical);
+    }
+}
+
+#[cfg(not(windows))]
+fn parse_libraryfolders_vdf_paths(text: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix("\"path\"") else {
+            continue;
+        };
+        let Some(path) = parse_vdf_quoted_string(rest.trim_start()) else {
+            continue;
+        };
+        paths.push(PathBuf::from(path));
+    }
+    paths
+}
+
+#[cfg(not(windows))]
+fn parse_vdf_quoted_string(s: &str) -> Option<String> {
+    let s = s.strip_prefix('"')?;
+    let end = s.rfind('"')?;
+    let inner = &s[..end];
+    Some(inner.replace("\\\\", "\\"))
 }
 
 fn detect_categories(mod_folder: &Path) -> Vec<&'static str> {
@@ -495,6 +661,41 @@ mod tests {
     use super::*;
     use std::io::{Cursor, Write};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn mods_dir_from_documents_joins_expected_segments() {
+        let docs = PathBuf::from("Documents");
+        assert_eq!(
+            mods_dir_from_documents(&docs),
+            docs.join("My Games").join("Cave Story+").join("Mods")
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn parse_libraryfolders_vdf_paths_extracts_path_entries() {
+        let vdf = r#"
+"libraryfolders"
+{
+	"0"
+	{
+		"path"		"/home/deck/.local/share/Steam"
+		"label"		""
+	}
+	"1"
+	{
+		"path"		"/mnt/games/SteamLibrary"
+	}
+}
+"#;
+        assert_eq!(
+            parse_libraryfolders_vdf_paths(vdf),
+            vec![
+                PathBuf::from("/home/deck/.local/share/Steam"),
+                PathBuf::from("/mnt/games/SteamLibrary"),
+            ]
+        );
+    }
 
     #[test]
     fn parse_mods_txt_basic() {
