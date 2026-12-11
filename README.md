@@ -1,3 +1,8 @@
+# DEPRECATION NOTICE
+
+Cave Story+ has Steam Workshop support and a built-in mod manager now, so
+this tool is now deprecated and won't be developed further.
+
 # Cave Story+ Mod Manager
 
 A simple GUI app that lets you easily add, remove, and toggle mods for Cave
